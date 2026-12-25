@@ -1,6 +1,6 @@
 # HackNyang Dev Kit
 
-제품: KIT / 발행 태그 시험 점검 기록 / sh, Git, Windows, 리눅스, 맥
+제품: KIT / 발행 태그 시험 점검 기록 / sh, Git, Windows, 리눅스
 현황: docs/ROADMAP.md
 
 ## 시작할 때

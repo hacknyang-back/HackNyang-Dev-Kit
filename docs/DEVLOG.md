@@ -50,7 +50,7 @@ README의 예를 새 파이썬 저장소에서 그대로 따라 하자 네 번�
 ### 무엇을 시험했나
 
 - 일부러 잘못하는 경우 102가지([gate_test.sh](../tests/gate_test.sh))와, 두 컴퓨터를 흉내 내는 시험 46가지([share_test.sh](../tests/share_test.sh)). 새 시험은 먼저 쓰고, 실패하는 것을 본 뒤에 고쳤습니다.
-- 이 PC(Windows)에서 돌리고, GitHub에서 Windows, 우분투 22.04와 24.04, 맥으로 한 번 더 돌립니다. 결과는 저장소의 [Actions](https://github.com/hacknyang-back/HackNyang-Dev-Kit/actions)에 있습니다.
+- 이 PC(Windows)에서 돌리고, GitHub에서 Windows, 우분투 22.04와 24.04로 한 번 더 돌립니다. 결과는 저장소의 [Actions](https://github.com/hacknyang-back/HackNyang-Dev-Kit/actions)에 있습니다.
 - PowerShell에서 README를 적힌 그대로 따라 했습니다.
 
 시험을 만들다 속은 일도 둘 있습니다.
@@ -61,5 +61,6 @@ README의 예를 새 파이썬 저장소에서 그대로 따라 하자 네 번�
 ### 아직 모르는 것
 
 - 처음 보는 사람이 README만 보고 넣을 수 있는지. 만든 쪽만 해 봤습니다.
+- 맥에서 되는지. GitHub의 맥에서 돌려 보려 했지만 15분 동안 차례가 오지 않아 시험하지 못했습니다.
 - 진짜 컴퓨터 두 대로 기록을 맞추는 일. 흉내만 내 봤습니다.
 - 점검은 만든 Claude가 스스로 했습니다. 다른 눈으로 본 적은 없습니다.

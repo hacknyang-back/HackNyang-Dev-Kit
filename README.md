@@ -19,7 +19,7 @@
 
 ## 필요한 것
 
-Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/downloads/win)를 깝니다. 아래 명령은 PowerShell, Git Bash, 리눅스, 맥의 터미널에서 똑같이 칩니다.
+Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/downloads/win)를 깝니다. 아래 명령은 PowerShell, Git Bash, 리눅스 터미널에서 똑같이 칩니다. 맥에서는 아직 시험해 보지 못했습니다.
 
 보안 점검은 Claude Code 같은 AI에게 시키는 것으로 적었지만, 사람이 직접 읽고 점검해도 됩니다.
 

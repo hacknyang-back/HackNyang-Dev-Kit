@@ -1,0 +1,39 @@
+name: 시험
+on:
+  push:
+    branches: [main, 'test/**']
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, windows-latest, macos-latest]
+        part: [gate, share]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: 우리가 쓰는 문과 나눠 주는 문이 같은가
+        run: |
+          cmp kit/memory/gate.sh memory/gate.sh
+          v=$(sed -n 's/^## \(v[0-9][^ ]*\).*/\1/p' memory/LOG.md | head -n 1)
+          grep -q "Dev Kit $v " kit/memory/gate.sh
+      - name: 시험
+        run: |
+          for s in sh dash bash; do
+            command -v $s >/dev/null || continue
+            sh tests/${{ matrix.part }}_test.sh $s || bad=1
+          done
+          exit ${bad:-0}
+  door:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: 발행 문
+        run: sh memory/gate.sh check "$GITHUB_REF_NAME"

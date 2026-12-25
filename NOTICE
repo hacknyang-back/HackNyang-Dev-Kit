@@ -1,0 +1,9 @@
+HackNyang Dev Kit
+Copyright 2026 HackNyang
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+docs/guide.html embeds parts of two fonts, each under the SIL Open Font License 1.1
+(https://openfontlicense.org):
+- Pretendard: Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard)
+- Jua: Copyright 2018 The Jua Project Authors

@@ -58,6 +58,7 @@ git gate start
 git commit -m "발행 문 v0.1.1"
 ```
 
+- `git: 'gate' is not a git command`라고 나오면 이 컴퓨터에 새로 받은 폴더입니다. 셋째 줄만 `git -c alias.gate='!sh memory/gate.sh' gate start`로 바꿔 칩니다. 한 번만 하면 됩니다.
 - `git gate start`가 전에 달아 둔 pre-push 훅도 새것으로 바꿉니다. 잊어도 다음에 push할 때 저절로 바뀝니다.
 - 직접 만들었거나 고친 pre-push 훅은 건드리지 않습니다. 바꿀 줄이 있으면 무엇을 어떻게 바꾸는지 알려 줍니다.
 - 다른 가지에는 옛 문이 남아 있습니다. main을 합치거나, 그 가지에서도 위의 두 번째 줄부터 합니다.

@@ -10,9 +10,10 @@
 WAS=$LC_ALL; export LC_ALL=C
 root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$root" ] && cd "$root" || { echo '여기는 Git 저장소가 아니다. 저장소 폴더로 가거나 git init을 먼저 한다.' >&2; exit 1; }
 unset $(git rev-parse --local-env-vars)   # push 도중에 불려도 다른 저장소를 바르게 본다
+export GIT_NO_REPLACE_OBJECTS=1   # 바꿔 보이게 한 커밋이 아니라 올라갈 커밋을 본다
 LOG=memory/LOG.md
 MINE=memory/private
-to=   # 어디로 올리나 (훅이 채운다)
+url=   # 어디로 올리나 (훅이 채운다)
 
 now() { TZ=KST-9 date '+%Y-%m-%d %H:%M'; }
 die() { echo "$*" >&2; exit 1; }
@@ -74,26 +75,40 @@ push() { # 문이 만든 세 줄 커밋만, 비공개 저장소에만 올린다
 # pre-push 훅. 문을 쓰는 저장소인데 펼친 폴더에 온전한 문이 없으면, 보지 않은 것을 올리지 않는다
 HOOK='#!/bin/sh
 # HackNyang Dev Kit의 pre-push. memory/gate.sh를 새 버전으로 바꾸면 이것도 저절로 바뀐다. 직접 고친 것은 건드리지 않는다.
-grep -q "^  hook)" memory/gate.sh 2>/dev/null && exec sh memory/gate.sh hook "$@"
-bad=0
-while read -r _ sha ref old; do
+g=memory/gate.sh
+grep -q "^  hook)" $g 2>/dev/null && old=1 || old=
+[ -z "$old" ] || ! grep -q "^outgoing()" $g || exec sh $g hook "$@"
+# 펼친 폴더에 문이 없거나, 온전하지 않거나, v0.1.0의 문이다. v0.1.0의 문은 버전 태그만 본다
+export GIT_NO_REPLACE_OBJECTS=1
+in=$(cat) bad=0
+while read -r l; do
+  had=${l##* } l=${l% *}; ref=${l##* } l=${l% *}; sha=${l##* }
   case $sha in *[!0]*) ;; *) continue ;; esac   # 지우는 push
-  x=$(git rev-list -n 1 "$sha" --all -- memory/gate.sh) || x=모름
+  case $old:$ref in 1:refs/tags/v[0-9]*) continue ;; esac
+  x=$(git rev-list -n 1 "$sha" --all -- $g) || x=모름
   [ -n "$x" ] || continue   # 문을 쓴 적이 없는 저장소
   case $ref in refs/tags/v[0-9]*) ;; *)
-    git cat-file -e "$old^{commit}" 2>/dev/null || old=
-    x=$(git rev-list --full-history -n 1 "$sha" --not "--remotes=$1" $old -- memory/private) || x=모름
+    git cat-file -e "$had^{commit}" 2>/dev/null || had=
+    x=$(git rev-list --full-history -n 1 "$sha" --not $had -- ":(icase)memory/private") || x=모름
     [ -n "$x" ] || continue
     echo "올리기를 막았다: $ref. 올릴 커밋에 memory/private 이 들어 있거나, 들어 있는지 확인하지 못했다. 공개하면 안 된다." >&2 ;;
   esac
   bad=1
-  echo "펼친 폴더에 발행 문(memory/gate.sh)이 없거나 온전하지 않아 $ref 을(를) 보지 못했다. 되돌리기: git checkout HEAD -- memory/gate.sh   (HEAD에도 없으면 문이 있는 가지로 옮긴다: git switch main)" >&2
-done
+  echo "펼친 폴더에 새 발행 문(memory/gate.sh)이 없거나 온전하지 않아 $ref 을(를) 제대로 보지 못했다. 되돌리기: git checkout HEAD -- memory/gate.sh   (HEAD에도 없으면 문이 있는 가지로 옮긴다: git switch main)" >&2
+done <<E
+$in
+E
+[ -z "$old" ] || printf "%s\n" "$in" | sh $g hook "$@" || bad=1
 exit $bad'
 HOOK_OLD='#!/bin/sh
 [ -f memory/gate.sh ] || exit 0
 exec sh memory/gate.sh hook'   # v0.1.0까지. 글자까지 똑같은 것만 새것으로 바꾼다
 
+# 훅에 넘어오는 올릴 목록은 한 번만 읽을 수 있다. 받아 두었다가 나눠 준다
+chain='이렇게 적는다:
+  in=$(cat)
+  printf "%s\n" "$in" | sh memory/gate.sh hook "$@" || exit 1
+목록을 읽는 다른 명령(git lfs 같은 것)이 있으면 그 앞에도 printf "%s\n" "$in" | 를 붙인다.'
 door() { # push할 때 문이 돌게 하고, 어느 창에서나 git gate로 부를 수 있게 한다
   git config alias.gate >/dev/null || git config alias.gate '!sh memory/gate.sh'
   if g=$(git config core.hooksPath) && [ "$g" != "$(git config --local core.hooksPath)" ]; then   # 거기에 달면 남의 저장소에서도 돈다
@@ -107,15 +122,15 @@ door() { # push할 때 문이 돌게 하고, 어느 창에서나 git gate로 부
       echo "주의: $h 에 쓰지 못해 문을 달지 못했다." >&2
   elif [ "$is" = "$HOOK" ]; then :
   elif ! grep -q '^[^#]*memory/gate\.sh' "$h"; then
-    echo "주의: 다른 pre-push가 이미 있어 문을 달지 못했다. $h 에 'sh memory/gate.sh hook \"\$@\" || exit 1'을 넣는다." >&2
-  elif grep -q '^[^#]*memory/gate\.sh \] || exit 0' "$h"; then
-    echo "주의: 직접 고친 pre-push라 그대로 두었다. 폴더에 문이 없으면 말없이 지나가는 옛 줄이 있다. $h 에서 문을 부르는 줄을 'sh memory/gate.sh hook \"\$@\" || exit 1' 한 줄로 바꾼다." >&2
+    echo "주의: 다른 pre-push가 이미 있어 문을 달지 못했다. $h 의 맨 앞에서 문을 부른다. $chain" >&2
+  elif grep '^[^#]*memory/gate\.sh' "$h" | grep -qv 'hook "\$@"'; then
+    echo "주의: 직접 고친 pre-push라 그대로 두었다. 말없이 지나가거나 어디로 올리는지 모르는 옛 줄이 있다. $h 에서 문을 부르는 줄을 모두 지우고 새로 쓴다. $chain" >&2
   fi
 }
 
 start() {
   door
-  git check-ignore -q $MINE/x || echo 'private/' >>memory/.gitignore   # 복사할 때 빠졌으면
+  git check-ignore -q $MINE/x || printf '\nprivate/\n' >>memory/.gitignore   # 복사할 때 빠졌으면
   mkdir -p $MINE && rm -f $MINE/card.md
   none='이 컴퓨터에 지난 제품들의 기록이 없다'
   if k=$(hkc); then
@@ -143,32 +158,32 @@ top() { # 맨 위 버전(v)과 지금 커밋(c). 적으려는 줄의 자리가 �
 시험이나 빌드가 저절로 만든 것이면 커밋하지 말고, 그 이름을 .gitignore에 적고 .gitignore를 커밋한다. 예: __pycache__/' ;; *) made= ;; esac
   [ -z "$dirty" ] || die "커밋하지 않은 것이 있다. 본 코드와 발행할 코드가 같아야 하니 커밋부터 한다:
 $dirty$made"
-  c=$(git rev-parse --short HEAD) || die '커밋이 아직 없다. 커밋부터 한다.'
+  c=$(git rev-parse --short=7 HEAD) || die '커밋이 아직 없다. 커밋부터 한다.'
 }
 put() { # put 이름 글: 맨 위 버전의 그 줄을 새로 쓴다
   mkdir -p $MINE && LINE=$(printf '%s' "- $1: $2" | tr '\r\n' '  ') awk -v k="- $1:" '/^## v/ {n++} n == 1 && !d && index($0, k) == 1 {print ENVIRON["LINE"]; d = 1; next} {print}' $LOG >$MINE/LOG.new &&
     cat $MINE/LOG.new >$LOG && rm -f $MINE/LOG.new || die "$LOG 에 '$1' 줄을 적지 못했다. 쓰려던 것은 $MINE/LOG.new 에 있다."
 }
 # 명령은 공개 기록에 남는다. 비밀처럼 보이는 값을 …로 가린다. 모든 모양을 알 수는 없다
-shape() { tr '\r\n' '  ' | sed -E -e 's#(gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|AKIA|eyJ)[A-Za-z0-9_.-]{16,}#…#g' -e 's#://[^/@[:space:]]*@#://…@#g'; }
+shape() { tr '\r\n' '  ' | sed -E -e 's#(^|[^A-Za-z0-9])(gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk-|npm_|hf_|AKIA|AIza|eyJ)[A-Za-z0-9_.-]{16,}#\1…#g' -e 's#://[^[:space:]]*@#://…@#g' -e 's#(hooks\.slack\.com/services|/api/webhooks)/[^[:space:]]*#\1/…#g'; }
 mask() { # mask 인자…  →  s
-  s= hide=
-  for a; do
-    was=$hide hide= name= b=$a
-    case $a in *[Kk][Ee][Yy]* | *[Tt][Oo][Kk][Ee][Nn]* | *[Ss][Ee][Cc][Rr][Ee][Tt]* | *[Pp][Aa][Ss][Ss]* | *[Pp][Ww][Dd]* | *[Aa][Uu][Tt][Hh]* | *[Cc][Rr][Ee][Dd]* | *[Bb][Ee][Aa][Rr][Ee][Rr]* | -pw)
-      name=1   # 이름 뒤에 = : 빈칸이 있으면 그 뒤를 모두 가린다
-      b=$(printf '%s' "$a" | tr '\r\n' '  ' | sed -E "s/(([Kk][Ee][Yy]|[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Pp][Aa][Ss][Ss]|[Pp][Ww][Dd]|[Aa][Uu][Tt][Hh]|[Cc][Rr][Ee][Dd]|[Bb][Ee][Aa][Rr][Ee][Rr])[A-Za-z0-9_.-]*[\"']?[=:[:space:]]).*/\1…/") ;;
-    *[Uu]' '*:* | *[Uu][Ss][Ee][Rr][=\ ]*:*)   # curl -u 이름:비밀번호
-      b=$(printf '%s' "$a" | tr '\r\n' '  ' | sed -E 's/((^|[[:space:]])(-u|-U|--user)[=[:space:]]).*/\1…/') ;;
-    esac
-    [ "$name:$b" != "1:$a" ] || case $a in /*/*) ;; -* | /*) hide=1 ;; esac   # --token 값: 이름만 있으면 다음 것이 값이다
-    case $a in -u | -U | --user) hide=user ;; esac
-    case $was:$a in 1:* | user:*:*) b=… ;; esac
-    s="$s$b "
-  done
-  s=$(printf '%s' "$s" | shape)
+  s=$(awk 'function cut(re) { if (match(tolower(b), re)) { if (RSTART + RLENGTH > length(b)) hide = 1; else b = substr(b, 1, RSTART + RLENGTH - 1) "…" } }
+  BEGIN { for (i = 1; i < ARGC; i++) {
+    a = ARGV[i]; gsub(/[\r\n]/, " ", a); l = tolower(a); b = a; was = hide; hide = 0
+    if (l ~ /(^|[^a-z])(login|sshpass|mysql[a-z]*|mariadb[a-z]*|redis-cli)([^a-z]|$)/) login = 1   # 이런 명령에서만 -p와 -a가 비밀번호다
+    n = "key|token|secret|pass|pwd|auth|cred|bearer|cookie|session"
+    cut("(" n ")[a-z0-9_.-]*[\"\047]?[=: \t]")   # 이름 뒤에 = : 빈칸이 있으면 그 뒤를 모두 가린다
+    cut("(^|[^a-z0-9])(pat|otp|pw|pin|sig)[\"\047]?[=: \t]")
+    if (match(b, /(^|[ \t])(-[uU]|--user|--proxy-user)[= \t]?[^- \t][^ \t]*:/)) {   # curl -u 이름:비밀번호
+      x = substr(b, 1, RSTART - 1); y = substr(b, RSTART); match(y, /(-[uU]|--user|--proxy-user)[= \t]?/); b = x substr(y, 1, RSTART + RLENGTH - 1) "…" }
+    if (login && match(b, /(^|[ \t])-[pa][ \t]?[^ \t]/)) b = substr(b, 1, RSTART + RLENGTH - 2) "…"
+    if (b == a && l ~ ("^(-.*(" n ")|/[^/]*(" n ")|(--?|/)(pat|otp|pw|pin)$|(token|password|passwd|passphrase|secret|login)$)")) hide = 1   # --token 값: 이름만 있으면 다음 것이 값이다
+    if (login && a ~ /^-[pa]$/) hide = 1
+    if (was == 1 || was == 2 && index(a, ":")) b = "…"
+    if (!hide && a ~ /^(-[uU]|--user|--proxy-user)$/) hide = 2
+    printf "%s ", b } }' "$@" | shape) || die '시험 명령에서 비밀을 가리지 못해 적지 않았다.'
+  [ -n "$s" ] || die '시험 명령에서 비밀을 가리지 못해 적지 않았다.'
 }
-
 runtest() {
   [ $# -gt 0 ] || die '시험 명령을 적는다. 예: git gate test python -m pytest -q'
   top 시험
@@ -223,17 +238,26 @@ review() { # 무엇을 어떻게 볼지는 정하지 않는다. 했다고 적은
   echo "$v 점검을 $LOG 에 적었다. 점검한 뒤에 코드를 고치면 다시 보고 다시 적는다."
 }
 
-outgoing() { # outgoing 커밋 원격에있던커밋: 올릴 커밋 가운데 숨긴 폴더가 든 것 하나. 이미 올라간 것은 여기서 막아도 늦어 보지 않는다
-  git cat-file -e "$2^{commit}" 2>/dev/null && set -- "$1" "$2" || set -- "$1"
-  if [ -n "$to" ]; then set -- "$@" "--remotes=$to"; else set -- "$@" --remotes; fi   # 다른 저장소에 올린 것은 여기에 올린 것이 아니다
+leak() { # leak 커밋 뺄것…: 뺄 것에 없는 커밋 가운데 숨긴 폴더가 든 것 하나
   x=$1; shift
-  x=$(git rev-list --full-history "$x" --not "$@" -- $MINE) || return
+  x=$(git rev-list --full-history "$x" --not "$@" -- ":(icase)$MINE") || return
   for y in $x; do   # 빼기만 한 커밋과, 양쪽에 있던 것을 합치기만 한 커밋은 괜찮다
-    y=$(git diff-tree --root -r -c --diff-filter=d --name-only --no-commit-id "$y" -- $MINE) || return
+    y=$(git diff-tree --root -r -c --diff-filter=d --name-only --no-commit-id "$y" -- ":(icase)$MINE") || return
     [ -z "$y" ] || { echo "$y"; return; }
   done
 }
-history="$MINE 이 전에 커밋된 적이 있다. 파일을 지워도 기록에 남아 함께 공개된다. Claude에게 \"아직 올리지 않은 커밋에서 $MINE 을 빼 줘\"라고 한다."
+outgoing() { # outgoing 커밋 거기에있던커밋: 새로 공개될 커밋 가운데 숨긴 폴더가 든 것. 이미 올라간 것은 여기서 막아도 늦어 보지 않는다
+  git rev-parse -q --verify "$1^{commit}" >/dev/null || return
+  o=$2; git cat-file -e "$o^{commit}" 2>/dev/null || o=
+  l=$(leak "$1" $o) || return
+  [ -n "$l" ] || return 0
+  [ -n "$url" ] || { echo "$l"; return; }
+  # 이미 올라가 있는지는 그 주소에 직접 묻는다. 이 컴퓨터의 refs/remotes는 주소를 바꾸기 전의 것일 수 있다
+  l=$(git ls-remote "$url" </dev/null) || return
+  for l in $(printf '%s\n' "$l" | cut -f1 | sort -u); do ! git cat-file -e "$l^{commit}" 2>/dev/null || o="$o $l"; done
+  leak "$1" $o
+}
+history="$MINE 이 전에 커밋된 적이 있다. 파일을 지워도 기록에 남아 함께 공개된다. Claude에게 \"아직 올리지 않은 커밋에서 $MINE 을 빼 줘\"라고 한다. (예전에 이미 공개한 것이면 git fetch를 하고 다시 올린다)"
 
 check() { # check 버전 커밋 원격에있던커밋
   v=$1 c=$(git rev-parse -q --verify "$2^{commit}") || die "$2 을(를) 찾지 못했다."
@@ -330,24 +354,32 @@ case $1 in
   test) shift; runtest "$@" ;;
   review) shift; review "$@" ;;
   check) [ -n "$2" ] || die '버전을 적는다. 예: git gate check v0.1.0'
-    door; at=HEAD; git rev-parse -q --verify "refs/tags/$2" >/dev/null && at=refs/tags/$2
+    door; url=$(git remote get-url --push origin 2>/dev/null) || url=$(git remote get-url --push "$(git remote | head -n 1)" 2>/dev/null)
+    at=HEAD; git rev-parse -q --verify "refs/tags/$2" >/dev/null && at=refs/tags/$2
     check "$2" "$at" ;;
-  hook) bad=0 to=$2; door
-    while read -r _ sha ref old; do
+  hook) bad=0 n=0 url=${3:-모름}; door
+    while read -r l; do   # 이쪽이름 커밋 저쪽이름 저쪽커밋. 이쪽 이름에는 빈칸이 들 수 있어 뒤에서부터 읽는다
+      [ -z "$l" ] || n=1
+      old=${l##* } l=${l% *}; ref=${l##* } l=${l% *}; sha=${l##* }
       case $sha in *[!0]*) ;; *) continue ;; esac   # 지우는 push
       case $ref in refs/tags/v[0-9]*)
         if check "${ref#refs/tags/}" "$sha" "$old" </dev/null >&2; then passed "${ref#refs/tags/}" </dev/null >&2
         else bad=1; echo "막힌 태그를 먼저 지운다: git tag -d ${ref#refs/tags/}   그다음 고치고, 커밋하고, 태그를 다시 붙여 올린다." >&2; fi
         continue ;;
-      refs/tags/[0-9]*.[0-9]* | refs/tags/V[0-9]*) echo "주의: ${ref#refs/tags/} 은(는) 문을 지나지 않는다. 발행하는 버전이면 v0.1.0처럼 v로 시작하는 태그를 쓴다." >&2 ;;
+      refs/tags/*[0-9].[0-9]* | refs/tags/[Vv].* | refs/tags/V[0-9]*) echo "주의: ${ref#refs/tags/} 은(는) 문을 지나지 않는다. 발행하는 버전이면 v0.1.0처럼 v와 숫자로 시작하는 태그를 쓴다." >&2 ;;
       esac
       if ! x=$(outgoing "$sha" "$old"); then x="$MINE 이 들어 있는지 확인하지 못했다. 위에 나온 Git의 말을 본다."
       elif [ -n "$x" ]; then x=$history
-      else continue; fi
+      else
+        [ -z "$(git ls-tree -r --name-only "$sha" -- $MINE)" ] || echo "주의: ${ref#refs/*/} 에 든 $MINE 이 이미 공개돼 있다. 비밀이면 바꾸고, git rm -r --cached $MINE 으로 뺀다." >&2
+        continue
+      fi
       bad=1; note "막음 | $ref | $x"
       echo "올리기를 막았다: ${ref#refs/*/}
   - $x" >&2
     done
+    # 우리 훅은 목록을 그대로 넘긴다. 사람이 이은 훅에서는 앞의 명령이 먼저 읽어 버렸을 수 있다
+    [ $n = 1 ] || [ "$is" = "$HOOK" ] || echo "주의: 올릴 목록이 넘어오지 않아 문이 아무것도 보지 못했다. 이미 모두 올라가 있으면 괜찮다. 아니면 pre-push에서 문보다 앞에 있는 명령이 목록을 읽어 버린 것이다. $chain" >&2
     exit $bad ;;
   '') sed -n '2,8s/^# \{0,1\}//p' "$0" ;;
   *) echo "모르는 명령: $1" >&2; sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;

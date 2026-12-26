@@ -68,6 +68,17 @@ ok "  주소에 든 계정" 'true https://…@example.invalid/x' "$(line true ht
 ok "  이름:비밀번호" 'true -u … x' "$(line true -u me:abc123 x)"
 ok "  모양만 봐도 열쇠인 것" 'true a … b' "$(line true a ghp_abcdefghijklmnopqrstuvwxyz0123 b)"
 ok "  숨긴 기록(gate.log)에도 없다" 0 "$(cat memory/private/gate.log memory/LOG.md | grep -c 'abc1\|abc2\|abc3\|ghp_')"
+ok "  주소와 이름이 한 줄에 섞여도" 'true curl -u …' "$(line true 'curl -u me:abc123 https://x/oauth/token')"
+ok "  붙여 쓴 -u, --proxy-user" 'true -u… --proxy-user …' "$(line true -ume:abc123 --proxy-user me:abc123)"
+ok "  로그인 명령의 -p" 'true login … me -p … h' "$(line true login -u me -p abc123 h)"
+ok "  mysql -p값" 'true mysql -uroot -p…' "$(line true mysql -uroot -pabc123)"
+ok "  이름: 값" 'true --token: … x' "$(line true --token: abc123 x)"
+ok "  비밀번호에 골뱅이와 빗금이 있어도" 'true postgres://…@h/db' "$(line true 'postgres://u:abc1/a@abc2@h/db')"
+ok "  짧은 이름" 'true GH_PAT=… --otp … https://h/?sig=…' "$(line true GH_PAT=abc123 --otp abc123 'https://h/?sig=abc123')"
+ok "  쿠키와 알림 주소" 'true Cookie:… https://hooks.slack.com/services/…' "$(line true 'Cookie: s=abc123' https://hooks.slack.com/services/abc1/abc2)"
+ok "  다른 회사의 열쇠" 'true … …' "$(line true AIzaabc1abc1abc1abc1abc1 npm_abc1abc1abc1abc1abc1)"
+ok "  낱말만 있는 이름" 'true token … x' "$(line true token abc123 x)"
+ok "열쇠 앞글자가 낱말 안에 있는 보통 이름은 그대로 적는다" 'true task-runner-with-a-long-name -p no:cache tests/path=1' "$(line true task-runner-with-a-long-name -p no:cache tests/path=1)"
 ok "보통 명령은 그대로 적는다" 'true tests/test_keys.py -q --filter A~B' "$(line true tests/test_keys.py -q --filter A~B)"
 
 echo '4. 숨긴 폴더가 든 가지'
@@ -84,6 +95,26 @@ git reset -q --hard HEAD~2
 echo 2 >app; git commit -qam ok; ok "빼고 나면 올라간다" 0 "$(push main)"
 echo x >memory/private/y; git add -f memory/private/y; git commit -qm old; git push -q --no-verify origin main; echo 3 >app; git rm -q --cached memory/private/y; git commit -qam next
 ok "전에 이미 공개된 것 때문에 앞으로의 push가 모두 막히지는 않는다" 0 "$(push main)"
+
+repo k; echo x >memory/private/x; git add -f memory/private/x; git commit -qm priv; git push -q --no-verify origin main; git init -q --bare "$T/pub.git"; git remote set-url origin "$T/pub.git"
+ok "원격 주소를 바꾸면, 옛 주소에 올렸던 것을 이미 공개된 것으로 치지 않는다" "1 0" "$(push main) $(on_remote pub refs/heads/main)"
+git remote set-url origin "$T/k.git"; git remote set-url --push origin "$T/pub.git"
+ok "  받는 주소와 올리는 주소가 달라도 올리는 곳을 본다" "1 0" "$(push main) $(on_remote pub refs/heads/main)"
+git config --unset remote.origin.pushurl
+ok "  같은 곳에 새 가지로 올리는 것은, 이미 공개된 것이라 막지 않고 알린다" "0 yes" "$(push HEAD:refs/heads/again) $(has '이미 공개')"
+git rm -q --cached memory/private/x; git commit -qm unpriv; ready v0.1.0; git tag v0.1.0; git remote set-url origin "$T/pub.git"
+ok "  버전 태그도 마찬가지다" "1 0" "$(push v0.1.0) $(on_remote pub refs/tags/v0.1.0)"
+ok "  check도 같은 답을 한다" 1 "$(run $g check v0.1.0)"
+repo l; echo x >memory/private/x; git add -f memory/private/x; git commit -qm 'leak 0 0'; git tag tree "HEAD^{tree}"
+ok "이름에 빈칸이 든 자리에서 올려도 막는다" "1 0" "$(push 'main^{/leak 0 0}:refs/heads/new') $(on_remote l refs/heads/new)"
+ok "커밋이 아닌 것을 가리키는 태그도 막는다" "1 0" "$(push tree) $(on_remote l refs/tags/tree)"
+git replace HEAD HEAD~1 2>/dev/null; ok "git replace로 바꿔 보이게 한 커밋도 막는다" 1 "$(push main)"; git replace -d HEAD >/dev/null
+git reset -q --hard HEAD~1; b=$(echo y | git hash-object -w --stdin); git update-index --add --cacheinfo "100644,$b,memory/Private/y"; git commit -qm case
+ok "대소문자만 다른 폴더도 막는다" 1 "$(push main)"
+repo m; cp "$HERE/old/gate-0.1.0.sh" memory/gate.sh; echo x >memory/private/x; git add -f memory/private/x; git add -A; git commit -qm leak
+ok "옛 문이 든 가지를 펼쳐 놓았어도, 숨긴 폴더가 든 가지는 막는다" 1 "$(push main)"
+git reset -q --hard HEAD~1; cp "$HERE/old/gate-0.1.0.sh" memory/gate.sh; git commit -qam oldgate; git tag v9.9.9
+ok "  버전 태그는 옛 문이 본다" "1 yes" "$(push v9.9.9) $(has "'## v9.9.9' 항목이 없다")"
 
 echo '5. 확인하지 못했으면 괜찮다고 하지 않는다'
 repo e; ready v0.1.0
@@ -108,6 +139,10 @@ git reset -q --hard HEAD~1
 printf '1\0009\0002\000.\0001\0006\0008\000.\0000\000.\0007\000\n\000' >memory/STATUS.md; git commit -qam u16
 ok "UTF-16으로 저장한 글에서도 숨길 것을 찾는다" "1 yes" "$(run $g check v0.1.0) $(has 'STATUS.md 에 숨길 것')"
 git reset -q --hard HEAD~1
+repo s; printf '[submodule "lib"]\n\tpath = lib\n\turl = ./lib\n\tignore = all\n' >.gitmodules; mkdir lib; git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),lib"; git add .gitmodules; git commit -qm sub; ready v0.1.0
+git update-index --cacheinfo "160000,$(git rev-parse HEAD),lib"; git commit -qm bump
+ok "보지 말라고 해 둔 서브모듈이 바뀌어도, 시험한 뒤에 바뀐 것으로 친다" "1 yes" "$(run $g check v0.1.0) $(has '바뀐 파일이 있다.*lib')"
+git tag app-v1.0.0; ok "이름이 앞에 붙은 버전 태그도 알린다" "0 yes" "$(push app-v1.0.0) $(has '문을 지나지 않')"
 git tag 1.0.0; ok "v로 시작하지 않는 버전 태그는 문을 지나지 않았다고 알린다" "0 yes" "$(push 1.0.0) $(has '문을 지나지 않')"
 
 echo '6. 이미 단 훅을 새것으로 바꾼다'
@@ -124,6 +159,12 @@ printf '#!/bin/sh\nnpm test\n[ -f memory/gate.sh ] || exit 0\nexec sh memory/gat
 ok "사람이 고친 훅은 그대로 두고, 바꿀 줄을 알려 준다" "yes yes" "$(run $g start >/dev/null; cmp -s $h "$T/mine" && echo yes) $(has '직접 고친 pre-push')"
 printf '#!/bin/sh\nsh memory/gate.sh hook "$@" || exit 1\n' >$h; cp $h "$T/mine"
 ok "  제대로 이은 훅이면 아무 말도 하지 않는다" "yes no" "$(run $g start >/dev/null; cmp -s $h "$T/mine" && echo yes) $(has 'pre-push')"
+printf '#!/bin/sh\nsh memory/gate.sh hook || exit 1\n' >$h; cp $h "$T/mine"
+ok "  올리는 곳을 넘기지 않는 옛 줄이면 알려 준다" "yes yes" "$(run $g start >/dev/null; cmp -s $h "$T/mine" && echo yes) $(has '직접 고친 pre-push')"
+printf '#!/bin/sh\ncat >/dev/null\nsh memory/gate.sh hook "$@" || exit 1\n' >$h; echo 6 >app; git commit -qam 6
+ok "  앞의 명령이 올릴 목록을 먼저 읽어 버렸으면, 아무것도 보지 못했다고 알린다" yes "$(push main >/dev/null; has '아무것도 보지 못했다')"
+printf '#!/bin/sh\nin=$(cat)\nprintf "%%s\\n" "$in" | sh memory/gate.sh hook "$@" || exit 1\nprintf "%%s\\n" "$in" >"%s"\n' "$T/lfs" >$h; echo 7 >app; git commit -qam 7
+ok "  알려 준 대로 이으면 문도 다음 명령도 목록을 받는다" "0 no yes" "$(push main) $(has '보지 못했다') $(grep -q refs/heads/main "$T/lfs" && echo yes)"
 printf '#!/bin/sh\n# sh memory/gate.sh hook\nexit 0\n' >$h; cp $h "$T/mine"
 ok "  주석에만 문이 있는 훅은 문이 안 달렸다고 알린다" "yes yes" "$(run $g start >/dev/null; cmp -s $h "$T/mine" && echo yes) $(has '문을 달지 못했다')"
 rm $h; $g start >/dev/null 2>&1; chmod -x $h
@@ -139,5 +180,7 @@ ok "  지난 점검한 곳을 읽는다" yes "$(run $g review >/dev/null; has "g
 entry v0.2.0; $g test git --version >/dev/null 2>&1; $g review 바뀐곳 0 0 눈 >/dev/null 2>&1; git commit -qam r2; git tag v0.2.0
 ok "  새 문으로 다음 버전을 낸다" 0 "$(push main v0.2.0)"
 ok "  옛 기록은 한 글자도 바뀌지 않았다" "$was" "$(sed -n '/^## v0.1.0/,$p' memory/LOG.md)"
+printf '*.tmp' >memory/.gitignore; run $g start >/dev/null
+ok "끝줄이 바뀌지 않은 .gitignore에도 숨긴 폴더를 바르게 적는다" 0 "$(run git check-ignore -q memory/private/x)"
 echo "$S: $n개 가운데 실패 $bad개"
 [ $bad = 0 ]

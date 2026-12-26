@@ -47,6 +47,22 @@ Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/dow
    "한 장 없음"이라고 나오면 잘된 것입니다.
 5. 커밋합니다. `memory/private` 폴더는 Git에 올라가지 않습니다. 남에게 보이면 안 되는 메모는 거기에 적습니다.
 
+## 이미 쓰고 있다면: 새 문으로 바꾸기
+
+옛 문(v0.1.0)이 들어 있는 저장소에서, 저장소 폴더로 가서 이렇게 칩니다. 새 문 파일 하나만 가져오고, 지금까지 쓴 `memory/LOG.md`와 `CLAUDE.md`는 건드리지 않습니다. 옛 기록은 새 문도 그대로 읽습니다.
+
+```
+git fetch --no-tags https://github.com/hacknyang-back/HackNyang-Dev-Kit refs/tags/v0.1.1
+git checkout FETCH_HEAD -- memory/gate.sh
+git gate start
+git commit -m "발행 문 v0.1.1"
+```
+
+- `git gate start`가 전에 달아 둔 pre-push 훅도 새것으로 바꿉니다. 잊어도 다음에 push할 때 저절로 바뀝니다.
+- 직접 만들었거나 고친 pre-push 훅은 건드리지 않습니다. 바꿀 줄이 있으면 무엇을 어떻게 바꾸는지 알려 줍니다.
+- 문도 코드입니다. 바꾸기 전에 적은 시험과 점검은 다시 하라고 나옵니다. 그래서 다음 버전을 준비하기 시작할 때 바꾸는 것이 가장 편합니다.
+- 다른 컴퓨터에 받아 둔 같은 저장소에서는 `git pull`만 하면 됩니다. 훅은 다음 push 때 바뀝니다.
+
 ## 버전 하나 내기
 
 예로 `v0.1.0`을 냅니다.
@@ -87,6 +103,8 @@ Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/dow
    git gate review 전체 3 0 Claude로 저장소 전체
    ```
 
+   같은 버전에서 다시 점검해 또 적으면, 앞서 적은 수가 줄 끝에 `앞 점검: 찾음 3 남음 1`처럼 남습니다. 남은 수가 왜 줄었는지 나중에 물을 수 있게 하려는 것입니다.
+
 5. **올립니다.**
 
    ```
@@ -116,6 +134,10 @@ Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/dow
 | 시험한 뒤에, 점검한 뒤에 바뀐 파일이 있다 | 그 명령을 다시 합니다. 글(`*.md`)만 고친 것은 괜찮습니다 |
 | 전체를 본 적이 없다 | 저장소 전체를 한 번 점검하고 `review 전체 …`로 적습니다 |
 | 전에 쓴 것과 똑같다 | 지난 버전에서 베낀 줄입니다. 이번 것을 씁니다 |
+| 올리기를 막았다, `memory/private`이 커밋된 적이 있다 | 버전 태그가 아니라 가지를 올릴 때도 나옵니다. 파일을 지우는 커밋을 더해도 옛 기록에 남으니, 아직 올리지 않은 커밋에서 뺍니다. Claude에게 나온 말대로 시키면 됩니다 |
+| 문이 없거나 온전하지 않다 | 펼친 폴더에서 `memory/gate.sh`가 사라졌거나 옛 커밋을 펼쳐 놓았습니다. 나온 명령으로 되돌립니다 |
+| `현황:`에 적힌 파일이 커밋에 없다 | `CLAUDE.md`의 이름을 고치거나 그 파일을 커밋합니다. 현황 글이 없으면 `현황: 없음`이라고 씁니다 |
+| 확인하지 못했다 | Git이 대답하지 못했습니다. 바로 위에 Git이 한 말이 있습니다. 문은 모르는 것을 괜찮다고 하지 않습니다 |
 | 숨길 것처럼 보이는 줄이 있다 | 집 주소, 메일, 열쇠 같은 것입니다. 지우거나 `memory/private`로 옮깁니다 |
 
 `/security-review`를 쓸 때는 하나만 조심합니다. 이 명령은 아직 main에 없는 변경만 봅니다. main에 다 올린 뒤에 치면 볼 것이 없어서 0개가 나옵니다. 그때는 `git gate review`가 알려 주는 말로 시킵니다.
@@ -156,7 +178,7 @@ Git만 있으면 됩니다. Windows는 [Git for Windows](https://git-scm.com/dow
 | 자리 | 무엇 |
 |---|---|
 | `kit/` | 내 저장소에 복사할 것. 문은 `kit/memory/gate.sh` 파일 하나입니다 |
-| `tests/` | 문의 시험. Git Bash나 리눅스에서 `sh tests/gate_test.sh` |
+| `tests/` | 문의 시험. Git Bash나 리눅스에서 `sh tests/gate_test.sh`, `sh tests/hole_test.sh`, `sh tests/share_test.sh` |
 | `memory/` | 이 저장소도 자기 문을 씁니다. 그 기록입니다 |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | 끝난 것과 다음에 할 것 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 만든 이야기. 무엇을 왜 했고 어디서 막혔나 |

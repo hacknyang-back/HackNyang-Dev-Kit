@@ -28,7 +28,8 @@
 ## 이 저장소
 
 - 나눠 주는 문은 `kit/memory/gate.sh`다. 고치면 `memory/gate.sh`에 그대로 복사한다. 둘이 다르면 GitHub 시험이 실패한다.
-- 버전을 올릴 때 `gate.sh` 위쪽의 `Dev Kit v0.1.0`도 바꾼다.
-- 시험은 `sh tests/gate_test.sh`와 `sh tests/share_test.sh`. 막히는 경우를 고칠 때는 시험을 먼저 쓰고 실패하는 것을 본다.
+- 버전을 올릴 때 `gate.sh` 위쪽의 `Dev Kit v0.1.1`과 README의 "새 문으로 바꾸기"에 적힌 태그도 바꾼다.
+- 훅의 글(`HOOK`)을 고치면, 고치기 전의 글을 `HOOK_OLD`처럼 남겨 그것도 새것으로 바꾸게 한다. 안 그러면 이미 단 저장소가 옛 훅에 머문다.
+- 시험은 `sh tests/gate_test.sh`, `sh tests/hole_test.sh`(거짓 "통과"를 막는 시험), `sh tests/share_test.sh`. 막히는 경우를 고칠 때는 시험을 먼저 쓰고 실패하는 것을 본다.
 - 문이 하는 말이나 쓰는 법이 바뀌면 `README.md`, `docs/guide.html`, `kit/CLAUDE.md`를 함께 본다.
 - `kit/`은 가벼워야 한다. Git 말고 깔 것이 생기는 기능은 넣지 않는다.
